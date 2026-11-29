@@ -1,1 +1,46 @@
+name: Build Signed Release APK
 
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+
+      - name: Setup Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Build Signed Release APK with Capacitor
+        run: |
+          mkdir -p www
+          cp index.html www/
+          npm init -y
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          npx cap init "Neon Brick Breaker" "com.butagames.neonbrickbreaker" --web-dir www
+          npx cap add android
+          keytool -genkeypair -v -keystore android/app/release.keystore -alias butakey -keyalg RSA -keysize 2048 -validity 10000 -storepass ButaPass2026 -keypass ButaPass2026 -dname "CN=Pavle Jangvaladze, O=Buta Games, L=Tbilisi, C=GE"
+          printf '\nandroid {\n  signingConfigs {\n    release {\n      storeFile file("release.keystore")\n      storePassword "ButaPass2026"\n      keyAlias "butakey"\n      keyPassword "ButaPass2026"\n    }\n  }\n  buildTypes {\n    release {\n      signingConfig signingConfigs.release\n      minifyEnabled false\n    }\n  }\n}\ndependencies {\n  implementation(platform("org.jetbrains.kotlin:kotlin-bom:1.8.22"))\n}\n' >> android/app/build.gradle
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease
+
+      - name: Upload Signed APK
+        uses: actions/upload-artifact@v5
+        with:
+          name: NeonBrickBreaker-Release-APK
+          path: android/app/build/outputs/apk/release/app-release.apk
